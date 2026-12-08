@@ -16,6 +16,12 @@ scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 unset VIRTUAL_ENV
 proj=$(dirname "$file")
 until [[ -f "$proj/pyproject.toml" || "$proj" == / ]]; do proj=$(dirname "$proj"); done
+# A file outside any project, or in one without a .venv yet, has no environment
+# of its own to resolve third-party imports in. Editing the file can't fix
+# those, so ty skips them. `unresolved-import` is the name older ty knows, and
+# newer ty an alias of `import-not-found`.
+ty_args=()
+[[ "$proj" == / || ! -d "$proj/.venv" ]] && ty_args=(--ignore unresolved-import)
 [[ "$proj" == / ]] && proj="${CLAUDE_PROJECT_DIR:-$(dirname "$file")}"
 [[ -f "$proj/.claude/no-py-gate" ]] && exit 0   # per-project opt-out
 cd "$proj" || exit 0
@@ -50,7 +56,7 @@ ruff_findings=$(changed_findings run ruff check --quiet --output-format concise 
 # Type check this file. ty discovers the project's .venv from the cwd.
 ty_findings=""
 if [[ "${PY_GATE_TYPECHECK:-1}" == "1" ]]; then
-  ty_findings=$(changed_findings run ty check --output-format concise "$file")
+  ty_findings=$(changed_findings run ty check --output-format concise ${ty_args[@]+"${ty_args[@]}"} "$file")
 fi
 
 # An import and its first use usually take two edits, so whichever comes first
